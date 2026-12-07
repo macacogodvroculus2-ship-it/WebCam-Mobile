@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cámara móvil - PC</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+video{width:100%;height:100%;object-fit:contain}
+#msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;color:#ccc;font:28px system-ui,sans-serif;padding:20px}
+</style></head><body>
+<video id="v" autoplay playsinline muted></video>
+<div id="msg">Cargando…</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const v = document.getElementById('v'), msg = document.getElementById('msg');
+const code = location.hash.slice(1).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+const show = t => { msg.textContent = t; msg.hidden = !t };
+let current;
+
+function start() {
+  const peer = new Peer('movilcam-' + code);
+  peer.on('open', () => show('Esperando al móvil… (código: ' + code + ')'));
+  peer.on('call', c => {
+    try { current?.close() } catch (e) {}
+    current = c; c.answer();
+    c.on('stream', s => { v.srcObject = s; v.play().catch(() => {}); show('') });
+    const pc = c.peerConnection;
+    pc.onconnectionstatechange = () => {
+      if (['failed', 'disconnected', 'closed'].includes(pc.connectionState) && current === c) { v.srcObject = null; show('Móvil desconectado. Esperando…') }
+    };
+  });
+  peer.on('disconnected', () => peer.reconnect());
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') { show('Código en uso, reintentando… (¿otra ventana de OBS abierta?)'); peer.destroy(); setTimeout(start, 5000) }
+    else if (e.type !== 'peer-unavailable') show('Error: ' + e.type + '. Reintentando…');
+  });
+}
+
+if (code.length < 8) show('Falta el código: añade #tucodigo al final de la URL (mínimo 8 letras/números).');
+else start();
+}
+</script>
+</body></html>
